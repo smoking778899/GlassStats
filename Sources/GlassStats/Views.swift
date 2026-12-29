@@ -95,7 +95,7 @@ final class Strip: Drawing {
     level = s.level
     signal = s.color
     superview?.setAccessibilityLabel(
-      "CPU \(labels[0])，温度 \(labels[1])，内存压力 \(labels[2])，磁盘已用 \(labels[3])，下载 \(labels[4])，上传 \(labels[5])"
+      "CPU \(labels[0])，温度 \(labels[1])，内存压力 \(labels[2])，磁盘已用 \(labels[3])，上传 \(labels[5])，下载 \(labels[4])"
     )
     needsDisplay = true
   }
@@ -159,8 +159,8 @@ final class Strip: Drawing {
       reading(values[3], x: 171, y: y - 8, width: 29)
     }
     let networkX: CGFloat = compact ? 94 : 202
-    reading("↓ " + values[4], x: networkX, y: y - 12, width: bounds.width - networkX - 1, size: 10)
-    reading("↑ " + values[5], x: networkX, y: y - 1, width: bounds.width - networkX - 1, size: 10)
+    reading("↑ " + values[5], x: networkX, y: y - 12, width: bounds.width - networkX - 1, size: 10)
+    reading("↓ " + values[4], x: networkX, y: y - 1, width: bounds.width - networkX - 1, size: 10)
   }
 }
 
