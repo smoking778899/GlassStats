@@ -45,6 +45,24 @@ final class MetricTests: XCTestCase {
 }
 
 final class LayoutTests: XCTestCase {
+  func testPreferredPositionOnlySeededOnce() throws {
+    let suite = "GlassStatsTests." + UUID().uuidString
+    let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { prefs.removePersistentDomain(forName: suite) }
+    MenuPlacement.prepare(in: prefs)
+    XCTAssertEqual(prefs.integer(forKey: MenuPlacement.positionKey), 1)
+    prefs.set(265, forKey: MenuPlacement.positionKey)
+    MenuPlacement.prepare(in: prefs)
+    XCTAssertEqual(prefs.integer(forKey: MenuPlacement.positionKey), 265)
+  }
+
+  func testWidthOnNotchedScreens() {
+    XCTAssertEqual(MenuPlacement.width(rightArea: 663.5, compact: false), 314)
+    XCTAssertEqual(MenuPlacement.width(rightArea: 663.5, compact: true), 172)
+    XCTAssertEqual(MenuPlacement.width(rightArea: 520, compact: false), 172)
+    XCTAssertEqual(MenuPlacement.width(rightArea: 420, compact: false), 32)
+  }
+
   @MainActor func testMenuWidths() throws {
     _ = NSApplication.shared
     var snapshot = Snapshot()

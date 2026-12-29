@@ -16,8 +16,10 @@ final class GlassDelegate: NSObject, NSApplicationDelegate {
   }
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.setActivationPolicy(.accessory)
-    item = NSStatusBar.system.statusItem(
-      withLength: UserDefaults.standard.bool(forKey: "compact") ? 172 : 314)
+    MenuPlacement.prepare(in: .standard)
+    item = NSStatusBar.system.statusItem(withLength: menuWidth(on: NSScreen.main))
+    item.autosaveName = MenuPlacement.name
+    item.isVisible = true
     guard let button = item.button else { return }
     strip.frame = button.bounds
     strip.autoresizingMask = [.width, .height]
@@ -44,16 +46,15 @@ final class GlassDelegate: NSObject, NSApplicationDelegate {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.show() }
     }
   }
+  private func menuWidth(on screen: NSScreen?) -> CGFloat {
+    let width = screen?.auxiliaryTopRightArea?.width ?? screen?.frame.width ?? 1024
+    return MenuPlacement.width(
+      rightArea: width, compact: UserDefaults.standard.bool(forKey: "compact"))
+  }
+
   @objc private func fit() {
-    guard let button = item.button, let win = button.window, let screen = win.screen else { return }
-    let compact = UserDefaults.standard.bool(forKey: "compact")
-    var target: CGFloat = compact ? 172 : 314
-    // On newer systems let macOS put the entire strip in the overflow area.
-    if #unavailable(macOS 27) {
-      let right = win.convertToScreen(button.convert(button.bounds, to: nil)).maxX
-      let available = right - (screen.auxiliaryTopRightArea?.minX ?? screen.frame.minX)
-      if available < target { target = available >= 172 ? 172 : 32 }
-    }
+    guard let screen = item.button?.window?.screen else { return }
+    let target = menuWidth(on: screen)
     if target != item.length {
       item.length = target
       strip.needsDisplay = true
