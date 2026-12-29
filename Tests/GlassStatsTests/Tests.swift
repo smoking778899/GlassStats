@@ -57,10 +57,10 @@ final class LayoutTests: XCTestCase {
   }
 
   func testWidthOnNotchedScreens() {
-    XCTAssertEqual(MenuPlacement.width(rightArea: 663.5, compact: false), 314)
-    XCTAssertEqual(MenuPlacement.width(rightArea: 663.5, compact: true), 172)
-    XCTAssertEqual(MenuPlacement.width(rightArea: 520, compact: false), 172)
-    XCTAssertEqual(MenuPlacement.width(rightArea: 420, compact: false), 32)
+    XCTAssertEqual(MenuPlacement.width(rightArea: 663.5, compact: false), 254)
+    XCTAssertEqual(MenuPlacement.width(rightArea: 663.5, compact: true), 150)
+    XCTAssertEqual(MenuPlacement.width(rightArea: 510, compact: false), 150)
+    XCTAssertEqual(MenuPlacement.width(rightArea: 410, compact: false), 32)
   }
 
   @MainActor func testMenuWidths() throws {
@@ -74,20 +74,31 @@ final class LayoutTests: XCTestCase {
     snapshot.rate = Rate(down: 8_400_000, up: 1_200_000)
     let strip = Strip()
     strip.appearance = NSAppearance(named: .darkAqua)
-    for width in [314, 172, 32] {
-      strip.frame = NSRect(x: 0, y: 0, width: width, height: 22)
-      strip.update(snapshot)
-      let image = NSImage(size: strip.frame.size)
-      image.lockFocusFlipped(true)
-      NSColor.darkGray.setFill()
-      strip.bounds.fill()
-      strip.effectiveAppearance.performAsCurrentDrawingAppearance { strip.draw(strip.bounds) }
-      image.unlockFocus()
-      let rep = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
-      XCTAssertGreaterThanOrEqual(rep.pixelsWide, width)
-      if let path = ProcessInfo.processInfo.environment["GLASS_PREVIEW"] {
-        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
-        try png.write(to: URL(fileURLWithPath: path).appendingPathComponent("menu-\(width).png"))
+    for extreme in [false, true] {
+      if extreme {
+        snapshot.cpu = 100
+        snapshot.temperature = 105
+        snapshot.pressure = 100
+        snapshot.disk = 100
+        snapshot.rate = Rate(down: 999_000_000, up: 999_999)
+      }
+      for width in [254, 150, 32] {
+        strip.frame = NSRect(x: 0, y: 0, width: width, height: 22)
+        strip.update(snapshot)
+        let image = NSImage(size: strip.frame.size)
+        image.lockFocusFlipped(true)
+        NSColor.darkGray.setFill()
+        strip.bounds.fill()
+        strip.effectiveAppearance.performAsCurrentDrawingAppearance { strip.draw(strip.bounds) }
+        image.unlockFocus()
+        let rep = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
+        XCTAssertGreaterThanOrEqual(rep.pixelsWide, width)
+        if let path = ProcessInfo.processInfo.environment["GLASS_PREVIEW"] {
+          let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+          try png.write(
+            to: URL(fileURLWithPath: path).appendingPathComponent(
+              (extreme ? "max-" : "") + "menu-\(width).png"))
+        }
       }
     }
   }

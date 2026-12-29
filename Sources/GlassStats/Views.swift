@@ -113,30 +113,54 @@ final class Strip: Drawing {
       in: bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil
     )
   }
+  // Keep the columns stationary. Only squeeze unusually long readings (100%, 105°C).
+  private func reading(_ label: String, x: CGFloat, y: CGFloat, width: CGFloat, size: CGFloat = 12)
+  {
+    let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: .medium)
+    let attributes: [NSAttributedString.Key: Any] = [
+      .font: font, .foregroundColor: NSColor.labelColor,
+    ]
+    let value = label as NSString
+    let natural = value.size(withAttributes: attributes).width
+    if natural > width, let context = NSGraphicsContext.current?.cgContext {
+      context.saveGState()
+      context.translateBy(x: x, y: y)
+      context.scaleBy(x: width / natural, y: 1)
+      value.draw(at: .zero, withAttributes: attributes)
+      context.restoreGState()
+    } else {
+      value.draw(at: NSPoint(x: x, y: y), withAttributes: attributes)
+    }
+  }
+
   private func render() {
     let y = bounds.midY
-    if bounds.width < 160 {
-      text(values[0], 0, y - 7, bounds.width, 11, .semibold)
+    if bounds.width < MenuPlacement.compactWidth {
+      reading(values[0], x: 0, y: y - 7, width: bounds.width, size: 11)
       return
     }
-    if bounds.width < 300 {
-      text("CPU " + values[0], 1, y - 12, 59, 10, .medium)
-      text(values[1], 1, y - 1, 59, 10, .medium)
-      dot(56, y - 9, signal)
-      text(values[2], 68, y - 12, 38, 10, .medium)
-      symbol("internaldrive", 54, y, 12)
-      text(values[3], 68, y - 1, 38, 10, .medium)
-      text("↓ " + values[4], 105, y - 12, 67, 10, .medium)
-      text("↑ " + values[5], 105, y - 1, 67, 10, .medium)
-      return
+    let compact = bounds.width < MenuPlacement.fullWidth
+    if compact {
+      reading("CPU " + values[0], x: 1, y: y - 12, width: 46, size: 10)
+      reading(values[1], x: 1, y: y - 1, width: 46, size: 10)
+      dot(51, y - 9, signal)
+      reading(values[2], x: 62, y: y - 12, width: 29, size: 10)
+      symbol("internaldrive", 49, y, 12)
+      reading(values[3], x: 62, y: y - 1, width: 29, size: 10)
+    } else {
+      symbol("cpu", 1, y - 8, 16)
+      reading(values[0], x: 18, y: y - 8, width: 29)
+      symbol("thermometer.medium", 47, y - 8, 16)
+      reading(values[1], x: 61, y: y - 8, width: 33)
+      symbol("memorychip", 96, y - 8, 16)
+      dot(113, y - 4, signal)
+      reading(values[2], x: 123, y: y - 8, width: 29)
+      symbol("internaldrive", 154, y - 8, 16)
+      reading(values[3], x: 171, y: y - 8, width: 29)
     }
-    for (i, x) in [CGFloat(4), 62, 122, 189].enumerated() {
-      symbol(["cpu", "thermometer.medium", "memorychip", "internaldrive"][i], x, y - 8, 16)
-      if i == 2 { dot(x + 18, y - 4, signal) }
-      text(values[i], x + (i == 2 ? 29 : 18), y - 8, 42, 12, .medium)
-    }
-    text("↓ " + values[4], 247, y - 12, 68, 10, .semibold)
-    text("↑ " + values[5], 247, y - 1, 68, 10, .semibold)
+    let networkX: CGFloat = compact ? 94 : 202
+    reading("↓ " + values[4], x: networkX, y: y - 12, width: bounds.width - networkX - 1, size: 10)
+    reading("↑ " + values[5], x: networkX, y: y - 1, width: bounds.width - networkX - 1, size: 10)
   }
 }
 
