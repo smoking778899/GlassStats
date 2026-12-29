@@ -1,0 +1,304 @@
+import AppKit
+
+func percent(_ n: Int?) -> String { n.map { "\($0)%" } ?? "—" }
+func speed(_ bytes: Double, compact: Bool = false) -> String {
+  let scale = bytes >= 1e9 ? 1e9 : bytes >= 1e6 ? 1e6 : bytes >= 1000 ? 1000.0 : 1
+  let unit = scale == 1e9 ? "G" : scale == 1e6 ? "M" : scale == 1000 ? "K" : ""
+  let value = bytes / scale
+  let number = String(format: value < 10 && scale > 1 ? "%.1f" : "%.0f", value)
+  return number + (compact ? "" : " ") + unit + "B/s"
+}
+func capacity(_ bytes: Double) -> String {
+  if bytes >= 1e12 { return String(format: "%.2f TB", bytes / 1e12) }
+  if bytes >= 1e9 { return String(format: bytes >= 100e9 ? "%.0f GB" : "%.1f GB", bytes / 1e9) }
+  return String(format: "%.0f MB", bytes / 1e6)
+}
+extension Snapshot {
+  var heat: String { temperature.map { "\($0)°C" } ?? "—" }
+  var color: NSColor {
+    switch level {
+    case 1: return .systemGreen
+    case 2: return .systemOrange
+    case 4: return .systemRed
+    default: return .systemGray
+    }
+  }
+}
+
+class Drawing: NSView {
+  override var isFlipped: Bool { true }
+  private var symbols = [String: NSImage]()
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    if !(self is Strip) { needsDisplay = true }
+  }
+  func text(
+    _ text: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ size: CGFloat = 13,
+    _ weight: NSFont.Weight = .regular, _ color: NSColor = .labelColor, _ right: Bool = false
+  ) {
+    let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+    let style = NSMutableParagraphStyle()
+    style.alignment = right ? .right : .left
+    style.lineBreakMode = .byTruncatingTail
+    (text as NSString).draw(
+      in: NSRect(x: x, y: y, width: w, height: size * 1.5 + 2),
+      withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
+  }
+  func dot(_ x: CGFloat, _ y: CGFloat, _ color: NSColor) {
+    color.setFill()
+    NSBezierPath(ovalIn: NSRect(x: x, y: y, width: 8, height: 8)).fill()
+  }
+  func symbol(
+    _ name: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ color: NSColor = .labelColor
+  ) {
+    let key =
+      name + String(describing: size) + effectiveAppearance.name.rawValue + color.description
+    if symbols[key] == nil {
+      let config = NSImage.SymbolConfiguration(paletteColors: [color])
+      guard
+        let source = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+          .withSymbolConfiguration(config)
+      else { return }
+      let factor = size / max(source.size.width, source.size.height)
+      let w = source.size.width * factor
+      let h = source.size.height * factor
+      let bitmap = NSImage(size: NSSize(width: size, height: size))
+      bitmap.lockFocus()
+      source.draw(in: NSRect(x: (size - w) / 2, y: (size - h) / 2, width: w, height: h))
+      bitmap.unlockFocus()
+      symbols[key] = bitmap
+    }
+    guard let img = symbols[key] else { return }
+    let factor = size / max(img.size.width, img.size.height)
+    let w = img.size.width * factor
+    let h = img.size.height * factor
+    img.draw(
+      in: NSRect(x: x + (size - w) / 2, y: y + (size - h) / 2, width: w, height: h), from: .zero,
+      operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+  }
+}
+
+final class Strip: Drawing {
+  private var values: [String] = []
+  private var frames = [NSAppearance.Name: NSImage]()
+  private var level = -1
+  private var signal = NSColor.systemGray
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  func update(_ s: Snapshot) {
+    let labels = [
+      percent(s.cpu), s.heat, percent(s.pressure), percent(s.disk),
+      speed(s.rate.down, compact: true), speed(s.rate.up, compact: true),
+    ]
+    guard labels != values || level != s.level else { return }
+    frames.removeAll(keepingCapacity: true)
+    values = labels
+    level = s.level
+    signal = s.color
+    superview?.setAccessibilityLabel(
+      "CPU \(labels[0])，温度 \(labels[1])，内存压力 \(labels[2])，磁盘已用 \(labels[3])，下载 \(labels[4])，上传 \(labels[5])"
+    )
+    needsDisplay = true
+  }
+  override func draw(_ dirtyRect: NSRect) {
+    guard values.count == 6, bounds.width > 0, bounds.height > 0 else { return }
+    let style = effectiveAppearance.name
+    if frames[style]?.size != bounds.size {
+      let rendered = NSImage(size: bounds.size)
+      rendered.lockFocusFlipped(true)
+      render()
+      rendered.unlockFocus()
+      frames[style] = rendered
+    }
+    frames[style]?.draw(
+      in: bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil
+    )
+  }
+  private func render() {
+    let y = bounds.midY
+    if bounds.width < 160 {
+      text(values[0], 0, y - 7, bounds.width, 11, .semibold)
+      return
+    }
+    if bounds.width < 300 {
+      text("CPU " + values[0], 1, y - 12, 59, 10, .medium)
+      text(values[1], 1, y - 1, 59, 10, .medium)
+      dot(56, y - 9, signal)
+      text(values[2], 68, y - 12, 38, 10, .medium)
+      symbol("internaldrive", 54, y, 12)
+      text(values[3], 68, y - 1, 38, 10, .medium)
+      text("↓ " + values[4], 105, y - 12, 67, 10, .medium)
+      text("↑ " + values[5], 105, y - 1, 67, 10, .medium)
+      return
+    }
+    for (i, x) in [CGFloat(4), 62, 122, 189].enumerated() {
+      symbol(["cpu", "thermometer.medium", "memorychip", "internaldrive"][i], x, y - 8, 16)
+      if i == 2 { dot(x + 18, y - 4, signal) }
+      text(values[i], x + (i == 2 ? 29 : 18), y - 8, 42, 12, .medium)
+    }
+    text("↓ " + values[4], 247, y - 12, 68, 10, .semibold)
+    text("↑ " + values[5], 247, y - 1, 68, 10, .semibold)
+  }
+}
+
+final class Dashboard: Drawing {
+  static let size = NSSize(width: 412, height: 660)
+  private var s = Snapshot()
+  private var icons: [Int32: (String, NSImage)] = [:]
+  private var blue: NSColor { .systemBlue }
+  private var purple: NSColor { .systemPurple }
+  private var muted: NSColor { .secondaryLabelColor }
+  private var dark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+  func update(_ value: Snapshot) {
+    s = value
+    let rows = s.processors + s.memory + s.traffic
+    let pids = Set(rows.map { $0.pid })
+    if icons.count > 64 { icons = icons.filter { pids.contains($0.key) } }
+    for r in rows where icons[r.pid] == nil {
+      let app = NSRunningApplication(processIdentifier: r.pid)
+      var buf = [CChar](repeating: 0, count: 512)
+      let length = proc_name(r.pid, &buf, UInt32(buf.count))
+      let name = app?.localizedName ?? (length > 0 ? String(cString: buf) : r.name)
+      var icon = app?.icon
+      if icon == nil {
+        var path = [CChar](repeating: 0, count: 4096)
+        if proc_pidpath(r.pid, &path, UInt32(path.count)) > 0 {
+          let executable = String(cString: path)
+          if let range = executable.range(of: ".app/") {
+            icon = NSWorkspace.shared.icon(
+              forFile: String(executable[..<range.lowerBound]) + ".app")
+          }
+        }
+      }
+      if let source = icon {
+        let size = NSSize(width: 20, height: 20)
+        let small = NSImage(size: size)
+        small.lockFocus()
+        source.draw(in: NSRect(origin: .zero, size: size))
+        small.unlockFocus()
+        icon = small
+      }
+      icons[r.pid] = (name.isEmpty ? "PID \(r.pid)" : name, icon ?? NSImage())
+    }
+    setAccessibilityElement(true)
+    setAccessibilityLabel(
+      "系统概览。CPU \(percent(s.cpu))，\(s.heat)，内存压力 \(percent(s.pressure))，硬盘剩余 \(capacity(s.free))。"
+        + rows.map { icons[$0.pid]?.0 ?? "" }.joined(separator: "，"))
+    needsDisplay = true
+  }
+  func clear() {
+    icons.removeAll()
+    s = Snapshot()
+  }
+  private func card(
+    _ title: String, _ icon: String, _ y: CGFloat, _ h: CGFloat, _ color: NSColor = .labelColor
+  ) {
+    let box = NSBezierPath(
+      roundedRect: NSRect(x: 20, y: y, width: 372, height: h), xRadius: 19, yRadius: 19)
+    (dark ? NSColor.black.withAlphaComponent(0.19) : NSColor.white.withAlphaComponent(0.37))
+      .setFill()
+    box.fill()
+    NSColor.white.withAlphaComponent(dark ? 0.14 : 0.5).setStroke()
+    box.lineWidth = 0.7
+    box.stroke()
+    symbol(icon, 35, y + 8, 17, color)
+    text(title, 59, y + 7, 138, 14, .semibold)
+  }
+  private func graph(_ values: [Double], _ rect: NSRect, _ color: NSColor, _ maximum: Double = 100)
+  {
+    guard values.count > 0 else { return }
+    let path = NSBezierPath()
+    let step = rect.width / 59
+    let x = rect.maxX - step * CGFloat(values.count - 1)
+    for (index, value) in values.enumerated() {
+      let point = NSPoint(
+        x: x + CGFloat(index) * step, y: rect.maxY - min(value / maximum, 1) * rect.height)
+      if index == 0 { path.move(to: point) } else { path.line(to: point) }
+    }
+    path.lineJoinStyle = .round
+    path.lineWidth = 1.65
+    color.setStroke()
+    path.stroke()
+    let tip = path.currentPoint
+    color.setFill()
+    NSBezierPath(ovalIn: NSRect(x: tip.x - 2.5, y: tip.y - 2.5, width: 5, height: 5)).fill()
+    path.line(to: NSPoint(x: rect.maxX, y: rect.maxY))
+    path.line(to: NSPoint(x: x, y: rect.maxY))
+    path.close()
+    NSGradient(starting: color.withAlphaComponent(0.27), ending: color.withAlphaComponent(0.01))?
+      .draw(in: path, angle: 90)
+  }
+  private func list(_ entries: [Entry], _ y: CGFloat, _ type: Int, _ ready: Bool) {
+    NSColor.separatorColor.setFill()
+    NSRect(x: 36, y: y, width: 340, height: 0.6).fill()
+    text(["CPU 占用最高的进程", "内存占用最高的进程", "带宽占用最高的进程"][type], 36, y + 4, 185, 12, .medium, muted)
+    if type == 2 { text("↓ 下载", 200, y + 4, 87, 12, .medium, blue, true) }
+    text(
+      ["占用率", "内存", "↑ 上传"][type], 287, y + 4, 89, 12, .medium, type == 2 ? purple : muted, true)
+    if entries.isEmpty { text(ready ? "暂无活动进程" : "正在采样…", 36, y + 35, 220, 13, .regular, muted) }
+    for (i, r) in entries.prefix(3).enumerated() {
+      let top = y + 26 + CGFloat(i) * 24
+      guard let (name, icon) = icons[r.pid] else { continue }
+      if icon.size.width == 0 {
+        symbol("gearshape.fill", 37, top - 1, 18, muted)
+      } else {
+        icon.draw(
+          in: NSRect(x: 36, y: top - 2, width: 20, height: 20), from: .zero, operation: .sourceOver,
+          fraction: 1, respectFlipped: true, hints: nil)
+      }
+      text(name, 62, top, type == 2 ? 135 : 218)
+      if type == 2 { text(speed(r.rate.down), 198, top, 89, 13, .medium, .labelColor, true) }
+      let value =
+        type == 0
+        ? String(format: "%.1f%%", r.value) : type == 1 ? capacity(r.value) : speed(r.rate.up)
+      text(value, 287, top, 89, 13, .medium, .labelColor, true)
+    }
+  }
+  override func draw(_ dirtyRect: NSRect) {
+    symbol("waveform.path.ecg", 23, 11, 21)
+    text("系统概览", 52, 10, 140, 16, .semibold)
+    text("最近 60 秒", 215, 13, 105, 12, .medium, muted, true)
+    card("CPU", "cpu", 41, 168, blue)
+    symbol("thermometer.medium", 304, 49, 16)
+    text(s.heat, 320, 48, 56, 14, .semibold, .labelColor, true)
+    text(percent(s.cpu), 36, 71, 98, 27, .semibold)
+    graph(s.history.map { $0.cpu }, NSRect(x: 141, y: 74, width: 232, height: 29), blue)
+    list(s.processors, 108, 0, s.scanned)
+    card("内存压力", "memorychip", 215, 168, s.color)
+    let ram = Double(ProcessInfo.processInfo.physicalMemory)
+    text(
+      "已用 " + String(format: "%.1f GB", s.used / 1_073_741_824) + " / "
+        + String(format: "%.0f GB", ram / 1_073_741_824), 150, 224, 226, 12, .medium, muted, true)
+    dot(36, 258, s.color)
+    text(percent(s.pressure), 51, 246, 91, 25, .semibold)
+    if s.pressure != nil {
+      graph(s.history.map { $0.pressure }, NSRect(x: 145, y: 248, width: 228, height: 29), s.color)
+    }
+    list(s.memory, 282, 1, true)
+    card("实时网速", "wifi", 389, 175)
+    text("↓ " + speed(s.rate.down), 158, 397, 109, 13, .semibold, blue, true)
+    text("↑ " + speed(s.rate.up), 267, 397, 109, 13, .semibold, purple, true)
+    let rect = NSRect(x: 37, y: 422, width: 337, height: 34)
+    let peak = max(1000, s.history.map { max($0.rate.down, $0.rate.up) }.max() ?? 0)
+    graph(s.history.map { $0.rate.down }, rect, blue, peak)
+    graph(s.history.map { $0.rate.up }, rect, purple, peak)
+    list(s.traffic, 463, 2, s.trafficReady)
+    card("硬盘剩余", "internaldrive", 570, 76)
+    guard let disk = s.disk else {
+      text("—", 350, 578, 25)
+      return
+    }
+    text(
+      capacity(s.free) + " / " + capacity(s.capacity), 142, 576, 234, 15, .semibold, .labelColor,
+      true)
+    NSColor.quaternaryLabelColor.setFill()
+    NSBezierPath(
+      roundedRect: NSRect(x: 36, y: 603, width: 340, height: 7), xRadius: 3.5, yRadius: 3.5
+    ).fill()
+    let bar = NSBezierPath(
+      roundedRect: NSRect(x: 36, y: 603, width: 340 * (1 - s.free / s.capacity), height: 7),
+      xRadius: 3.5, yRadius: 3.5)
+    NSGradient(starting: blue, ending: purple)?.draw(in: bar, angle: 0)
+    text("已用 " + capacity(s.capacity - s.free), 36, 618, 180, 12, .medium, muted)
+    text("剩余 \(100-disk)%", 235, 618, 141, 12, .medium, muted, true)
+  }
+}
