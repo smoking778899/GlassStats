@@ -138,7 +138,7 @@ final class GlassDelegate: NSObject, NSApplicationDelegate {
     p.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
     if #available(macOS 26, *) {
       let glass = NSGlassEffectView(frame: frame)
-      glass.cornerRadius = 30
+      glass.cornerRadius = Dashboard.outerRadius
       glass.contentView = board
       p.contentView = glass
     } else {
@@ -147,7 +147,7 @@ final class GlassDelegate: NSObject, NSApplicationDelegate {
       blur.material = .popover
       blur.state = .active
       blur.wantsLayer = true
-      blur.layer?.cornerRadius = 30
+      blur.layer?.cornerRadius = Dashboard.outerRadius
       blur.layer?.masksToBounds = true
       blur.addSubview(board)
       p.contentView = blur
@@ -157,14 +157,14 @@ final class GlassDelegate: NSObject, NSApplicationDelegate {
         systemSymbolName: "circle.lefthalf.filled", accessibilityDescription: "切换明暗外观")!,
       target: self, action: #selector(theme))
     theme.isBordered = false
-    theme.frame = NSRect(x: 355, y: 6, width: 30, height: 30)
+    theme.frame = NSRect(x: Dashboard.inset + Dashboard.cardWidth - 37, y: 6, width: 30, height: 30)
     theme.toolTip = "切换明暗外观，按住 Option 点击跟随系统"
     board.addSubview(theme)
     let settings = NSButton(
       image: NSImage(systemSymbolName: "gearshape", accessibilityDescription: "设置")!, target: self,
       action: #selector(settings(_:)))
     settings.isBordered = false
-    settings.frame = NSRect(x: 326, y: 6, width: 30, height: 30)
+    settings.frame = NSRect(x: theme.frame.minX - 29, y: 6, width: 30, height: 30)
     settings.toolTip = "菜单栏与登录项"
     board.addSubview(settings)
     if let saved = UserDefaults.standard.string(forKey: "appearance") {

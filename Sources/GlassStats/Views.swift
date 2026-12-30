@@ -165,7 +165,11 @@ final class Strip: Drawing {
 }
 
 final class Dashboard: Drawing {
-  static let size = NSSize(width: 412, height: 660)
+  static let inset: CGFloat = 8
+  static let outerRadius: CGFloat = 16
+  static let cardRadius: CGFloat = 9
+  static let cardWidth: CGFloat = 372
+  static let size = NSSize(width: cardWidth + 2 * inset, height: 646 + inset)
   private var s = Snapshot()
   private var icons: [Int32: (String, NSImage)] = [:]
   private var blue: NSColor { .systemBlue }
@@ -217,15 +221,16 @@ final class Dashboard: Drawing {
     _ title: String, _ icon: String, _ y: CGFloat, _ h: CGFloat, _ color: NSColor = .labelColor
   ) {
     let box = NSBezierPath(
-      roundedRect: NSRect(x: 20, y: y, width: 372, height: h), xRadius: 19, yRadius: 19)
+      roundedRect: NSRect(x: 0, y: y, width: Self.cardWidth, height: h), xRadius: Self.cardRadius,
+      yRadius: Self.cardRadius)
     (dark ? NSColor.black.withAlphaComponent(0.19) : NSColor.white.withAlphaComponent(0.37))
       .setFill()
     box.fill()
     NSColor.white.withAlphaComponent(dark ? 0.14 : 0.5).setStroke()
     box.lineWidth = 0.7
     box.stroke()
-    symbol(icon, 35, y + 8, 17, color)
-    text(title, 59, y + 7, 138, 14, .semibold)
+    symbol(icon, 15, y + 8, 17, color)
+    text(title, 39, y + 7, 138, 14, .semibold)
   }
   private func graph(_ values: [Double], _ rect: NSRect, _ color: NSColor, _ maximum: Double = 100)
   {
@@ -253,76 +258,81 @@ final class Dashboard: Drawing {
   }
   private func list(_ entries: [Entry], _ y: CGFloat, _ type: Int, _ ready: Bool) {
     NSColor.separatorColor.setFill()
-    NSRect(x: 36, y: y, width: 340, height: 0.6).fill()
-    text(["CPU 占用最高的进程", "内存占用最高的进程", "带宽占用最高的进程"][type], 36, y + 4, 185, 12, .medium, muted)
-    if type == 2 { text("↓ 下载", 200, y + 4, 87, 12, .medium, blue, true) }
+    NSRect(x: 16, y: y, width: 340, height: 0.6).fill()
+    text(["CPU 占用最高的进程", "内存占用最高的进程", "带宽占用最高的进程"][type], 16, y + 4, 185, 12, .medium, muted)
+    if type == 2 { text("↓ 下载", 180, y + 4, 87, 12, .medium, blue, true) }
     text(
-      ["占用率", "内存", "↑ 上传"][type], 287, y + 4, 89, 12, .medium, type == 2 ? purple : muted, true)
-    if entries.isEmpty { text(ready ? "暂无活动进程" : "正在采样…", 36, y + 35, 220, 13, .regular, muted) }
+      ["占用率", "内存", "↑ 上传"][type], 267, y + 4, 89, 12, .medium, type == 2 ? purple : muted, true)
+    if entries.isEmpty { text(ready ? "暂无活动进程" : "正在采样…", 16, y + 35, 220, 13, .regular, muted) }
     for (i, r) in entries.prefix(3).enumerated() {
       let top = y + 26 + CGFloat(i) * 24
       guard let (name, icon) = icons[r.pid] else { continue }
       if icon.size.width == 0 {
-        symbol("gearshape.fill", 37, top - 1, 18, muted)
+        symbol("gearshape.fill", 17, top - 1, 18, muted)
       } else {
         icon.draw(
-          in: NSRect(x: 36, y: top - 2, width: 20, height: 20), from: .zero, operation: .sourceOver,
+          in: NSRect(x: 16, y: top - 2, width: 20, height: 20), from: .zero, operation: .sourceOver,
           fraction: 1, respectFlipped: true, hints: nil)
       }
-      text(name, 62, top, type == 2 ? 135 : 218)
-      if type == 2 { text(speed(r.rate.down), 198, top, 89, 13, .medium, .labelColor, true) }
+      text(name, 42, top, type == 2 ? 135 : 218)
+      if type == 2 { text(speed(r.rate.down), 178, top, 89, 13, .medium, .labelColor, true) }
       let value =
         type == 0
         ? String(format: "%.1f%%", r.value) : type == 1 ? capacity(r.value) : speed(r.rate.up)
-      text(value, 287, top, 89, 13, .medium, .labelColor, true)
+      text(value, 267, top, 89, 13, .medium, .labelColor, true)
     }
   }
   override func draw(_ dirtyRect: NSRect) {
-    symbol("waveform.path.ecg", 23, 11, 21)
-    text("系统概览", 52, 10, 140, 16, .semibold)
-    text("最近 60 秒", 215, 13, 105, 12, .medium, muted, true)
+    // All drawing coordinates start at the cards’ left edge.
+    guard let context = NSGraphicsContext.current?.cgContext else { return }
+    context.saveGState()
+    defer { context.restoreGState() }
+    context.translateBy(x: Self.inset, y: 0)
+    symbol("waveform.path.ecg", 5, 11, 21)
+    text("系统概览", 32, 10, 140, 16, .semibold)
+    text("最近 60 秒", 195, 13, 105, 12, .medium, muted, true)
     card("CPU", "cpu", 41, 168, blue)
-    symbol("thermometer.medium", 304, 49, 16)
-    text(s.heat, 320, 48, 56, 14, .semibold, .labelColor, true)
-    text(percent(s.cpu), 36, 71, 98, 27, .semibold)
-    graph(s.history.map { $0.cpu }, NSRect(x: 141, y: 74, width: 232, height: 29), blue)
+    symbol("thermometer.medium", 284, 49, 16)
+    text(s.heat, 300, 48, 56, 14, .semibold, .labelColor, true)
+    text(percent(s.cpu), 16, 71, 98, 27, .semibold)
+    graph(s.history.map { $0.cpu }, NSRect(x: 121, y: 74, width: 232, height: 29), blue)
     list(s.processors, 108, 0, s.scanned)
     card("内存压力", "memorychip", 215, 168, s.color)
     let ram = Double(ProcessInfo.processInfo.physicalMemory)
     text(
       "已用 " + String(format: "%.1f GB", s.used / 1_073_741_824) + " / "
-        + String(format: "%.0f GB", ram / 1_073_741_824), 150, 224, 226, 12, .medium, muted, true)
-    dot(36, 258, s.color)
-    text(percent(s.pressure), 51, 246, 91, 25, .semibold)
+        + String(format: "%.0f GB", ram / 1_073_741_824), 130, 224, 226, 12, .medium, muted, true)
+    dot(16, 258, s.color)
+    text(percent(s.pressure), 31, 246, 91, 25, .semibold)
     if s.pressure != nil {
-      graph(s.history.map { $0.pressure }, NSRect(x: 145, y: 248, width: 228, height: 29), s.color)
+      graph(s.history.map { $0.pressure }, NSRect(x: 125, y: 248, width: 228, height: 29), s.color)
     }
     list(s.memory, 282, 1, true)
     card("实时网速", "wifi", 389, 175)
-    text("↓ " + speed(s.rate.down), 158, 397, 109, 13, .semibold, blue, true)
-    text("↑ " + speed(s.rate.up), 267, 397, 109, 13, .semibold, purple, true)
-    let rect = NSRect(x: 37, y: 422, width: 337, height: 34)
+    text("↓ " + speed(s.rate.down), 138, 397, 109, 13, .semibold, blue, true)
+    text("↑ " + speed(s.rate.up), 247, 397, 109, 13, .semibold, purple, true)
+    let rect = NSRect(x: 17, y: 422, width: 337, height: 34)
     let peak = max(1000, s.history.map { max($0.rate.down, $0.rate.up) }.max() ?? 0)
     graph(s.history.map { $0.rate.down }, rect, blue, peak)
     graph(s.history.map { $0.rate.up }, rect, purple, peak)
     list(s.traffic, 463, 2, s.trafficReady)
     card("硬盘剩余", "internaldrive", 570, 76)
     guard let disk = s.disk else {
-      text("—", 350, 578, 25)
+      text("—", 330, 578, 25)
       return
     }
     text(
-      capacity(s.free) + " / " + capacity(s.capacity), 142, 576, 234, 15, .semibold, .labelColor,
+      capacity(s.free) + " / " + capacity(s.capacity), 122, 576, 234, 15, .semibold, .labelColor,
       true)
     NSColor.quaternaryLabelColor.setFill()
     NSBezierPath(
-      roundedRect: NSRect(x: 36, y: 603, width: 340, height: 7), xRadius: 3.5, yRadius: 3.5
+      roundedRect: NSRect(x: 16, y: 603, width: 340, height: 7), xRadius: 3.5, yRadius: 3.5
     ).fill()
     let bar = NSBezierPath(
-      roundedRect: NSRect(x: 36, y: 603, width: 340 * (1 - s.free / s.capacity), height: 7),
+      roundedRect: NSRect(x: 16, y: 603, width: 340 * (1 - s.free / s.capacity), height: 7),
       xRadius: 3.5, yRadius: 3.5)
     NSGradient(starting: blue, ending: purple)?.draw(in: bar, angle: 0)
-    text("已用 " + capacity(s.capacity - s.free), 36, 618, 180, 12, .medium, muted)
-    text("剩余 \(100-disk)%", 235, 618, 141, 12, .medium, muted, true)
+    text("已用 " + capacity(s.capacity - s.free), 16, 618, 180, 12, .medium, muted)
+    text("剩余 \(100-disk)%", 215, 618, 141, 12, .medium, muted, true)
   }
 }
