@@ -64,7 +64,8 @@ final class NetworkReader {
       baseline = true
       return
     }
-    deliver(topThree(text.split(separator: "\n").compactMap { parseNetwork($0, seconds: elapsed) }))
+    deliver(
+      topProcesses(text.split(separator: "\n").compactMap { parseNetwork($0, seconds: elapsed) }))
   }
   func stop() {
     pending?.cancel()

@@ -35,7 +35,9 @@ final class MetricTests: XCTestCase {
   func testRanks() {
     let values = [5, 0, 9, 1, 9, 4, 7]
     let rows = values.enumerated().map { Entry(pid: Int32($0.offset), value: Double($0.element)) }
-    XCTAssertEqual(topThree(rows).map { $0.pid }, [2, 4, 6])
+    XCTAssertEqual(topProcesses(rows).map { $0.pid }, [2, 4, 6, 0, 5])
+    XCTAssertEqual(topProcesses(Array(rows.prefix(3))).map { $0.pid }, [2, 0])
+    XCTAssertTrue(topProcesses([]).isEmpty)
   }
   func testUnits() {
     XCTAssertEqual(speed(8_400_000), "8.4 MB/s")

@@ -29,15 +29,17 @@ func cpuLoad(_ a: Totals, _ b: Totals) -> Int? {
   let ticks = busy + Double(b.idle &- a.idle)
   return ticks > 0 ? Int((100 * busy / ticks).rounded()) : nil
 }
-func topThree(_ entries: [Entry]) -> [Entry] {
+let processLimit = 5
+
+func topProcesses(_ entries: [Entry]) -> [Entry] {
   var best: [Entry] = []
   for e in entries where e.value > 0 {
     let i =
       best.firstIndex { $0.value < e.value || ($0.value == e.value && $0.pid > e.pid) }
       ?? best.count
-    if i < 3 {
+    if i < processLimit {
       best.insert(e, at: i)
-      if best.count > 3 { best.removeLast() }
+      if best.count > processLimit { best.removeLast() }
     }
   }
   return best
@@ -160,7 +162,7 @@ final class Sampler {
     data.scanned = lastScan > 0
     previous = current
     lastScan = now
-    data.processors = topThree(cpu)
-    data.memory = topThree(ram)
+    data.processors = topProcesses(cpu)
+    data.memory = topProcesses(ram)
   }
 }

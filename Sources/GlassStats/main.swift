@@ -136,10 +136,17 @@ final class GlassDelegate: NSObject, NSApplicationDelegate {
     p.hidesOnDeactivate = false
     p.isReleasedWhenClosed = false
     p.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
+    let viewport = NSScrollView(frame: frame)
+    viewport.drawsBackground = false
+    viewport.hasVerticalScroller = true
+    viewport.scrollerStyle = .overlay
+    viewport.autohidesScrollers = true
+    viewport.autoresizingMask = [.width, .height]
+    viewport.documentView = board
     if #available(macOS 26, *) {
       let glass = NSGlassEffectView(frame: frame)
       glass.cornerRadius = Dashboard.outerRadius
-      glass.contentView = board
+      glass.contentView = viewport
       p.contentView = glass
     } else {
       let blur = NSVisualEffectView(frame: frame)
@@ -149,7 +156,7 @@ final class GlassDelegate: NSObject, NSApplicationDelegate {
       blur.wantsLayer = true
       blur.layer?.cornerRadius = Dashboard.outerRadius
       blur.layer?.masksToBounds = true
-      blur.addSubview(board)
+      blur.addSubview(viewport)
       p.contentView = blur
     }
     let theme = NSButton(
@@ -189,6 +196,11 @@ final class GlassDelegate: NSObject, NSApplicationDelegate {
     let frame = screen.visibleFrame
     let anchor = win.convertToScreen(button.convert(button.bounds, to: nil))
 
+    // Only shorter displays need to scroll. Always open at the CPU section.
+    let available = min(anchor.minY, frame.maxY) - frame.minY - 10
+    let height = min(Dashboard.size.height, max(1, floor(available)))
+    p.setContentSize(NSSize(width: Dashboard.size.width, height: height))
+    board.scroll(.zero)
     let x = max(
       frame.minX + 4, min(frame.maxX - p.frame.width - 4, anchor.midX - p.frame.width / 2))
     let y = max(frame.minY, min(anchor.minY, frame.maxY) - p.frame.height - 5)
